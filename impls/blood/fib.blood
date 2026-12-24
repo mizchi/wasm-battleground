@@ -1,0 +1,6 @@
+namespace battleground.fib
+
+priv fn fib(n: i32) -> i32 { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+
+@export("run")
+pub fn run(n: i32) -> i32 { fib(n) }

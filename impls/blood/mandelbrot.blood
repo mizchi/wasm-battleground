@@ -1,0 +1,32 @@
+namespace battleground.mandelbrot
+
+const LIMIT: i32 = 50
+
+priv fn escape(cx: f64, cy: f64) -> i32 {
+    let zr: f64 = 0.0
+    let zi: f64 = 0.0
+    let i: i32 = 0
+    while i < LIMIT {
+        let r2 = zr * zr
+        let i2 = zi * zi
+        if r2 + i2 > 4.0 { break }
+        zi = 2.0 * zr * zi + cy
+        zr = r2 - i2 + cx
+        i += 1
+    }
+    i
+}
+
+@export("run")
+pub fn run(n: i32) -> i32 {
+    let size = n.to_f64()
+    let total: i32 = 0
+    for y in 0..n {
+        let cy = 2.0 * y.to_f64() / size - 1.0
+        for x in 0..n {
+            let cx = 2.0 * x.to_f64() / size - 1.5
+            total += escape(cx, cy)
+        }
+    }
+    total
+}

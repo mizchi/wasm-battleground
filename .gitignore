@@ -1,0 +1,11 @@
+.toolchains/
+node_modules/
+dist/
+results/latest-*.log
+_build/
+.mooncakes/
+.blood/
+.zig-cache/
+zig-out/
+.scala-build/
+.bsp/

@@ -1,0 +1,30 @@
+namespace battleground.binarytrees
+
+priv struct Node {
+    left: Option<Box<Node>>
+    right: Option<Box<Node>>
+}
+
+priv fn build(depth: i32) -> Box<Node> {
+    if depth == 0 {
+        Box.new(Node { left: .None, right: .None })
+    } else {
+        Box.new(Node { left: .Some(build(depth - 1)), right: .Some(build(depth - 1)) })
+    }
+}
+
+priv fn count(node: Node) -> i32 {
+    if node.left is .Some(left) && node.right is .Some(right) { 1 + count(left.view()) + count(right.view()) } else { 1 }
+}
+
+@export("run")
+pub fn run(n: i32) -> i32 {
+    let total = count(build(n + 1).view())
+    let long_lived = build(n)
+    let depth: i32 = 4
+    while depth <= n {
+        for _ in 0..1i32 << (n - depth + 4) { total += count(build(depth).view()) }
+        depth += 2
+    }
+    total + count(long_lived.view())
+}

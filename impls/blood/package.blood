@@ -1,0 +1,5 @@
+Package {
+    name: "battleground"
+    caps: []
+    ffi: Ffi { symbols: ["run"] }
+}

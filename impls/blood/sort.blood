@@ -1,0 +1,43 @@
+namespace battleground.sort
+
+@overflow(wrap)
+priv fn xorshift32(mut x: u32) -> u32 {
+    x ^= x << 13
+    x ^= x >> 17
+    x ^= x << 5
+    x
+}
+
+priv fn quicksort(mut a: [i32], lo: i64, hi: i64) {
+    if lo >= hi { return }
+    let pivot = a[(lo + ((hi - lo) >> 1)).to_u64()]
+    let i = lo
+    let j = hi
+    while i <= j {
+        while a[i.to_u64()] < pivot { i += 1 }
+        while a[j.to_u64()] > pivot { j -= 1 }
+        if i <= j {
+            a.swap(i.to_u64(), j.to_u64())
+            i += 1
+            j -= 1
+        }
+    }
+    quicksort(mut a, lo, j)
+    quicksort(mut a, i, hi)
+}
+
+@overflow(wrap)
+priv fn fold(a: [i32]) -> i32 {
+    let h: i32 = 0
+    for v in a { h = h * 31 + v }
+    h
+}
+
+@export("run")
+pub fn run(n: i32) -> i32 {
+    let a: Vec<i32> = Vec.with_capacity(n.to_u64())
+    let x: u32 = 2463534242
+    for _ in 0..n { a.push(xorshift32(mut x).to_i32()) }
+    quicksort(mut a, 0, n.to_i64() - 1)
+    fold(a)
+}
