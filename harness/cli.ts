@@ -29,6 +29,12 @@ const usage = `使い方: node harness/cli.ts <命令> [選択肢]
   --no-wasm-opt      wasm-opt をかけない
 絞り込んだ計測は RESULTS.md を書き換えず、標準出力に出す。`;
 
+// js-string builtins を使う Scala の成果物が、Node 22 では読み込めない
+if (Number(process.versions.node.split(".")[0]) < 24) {
+  console.error(`Node 24 以上が必要です (いまは ${process.version})。別の場所にあれば、just には BENCH_NODE で渡せます`);
+  process.exit(1);
+}
+
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
   allowNegative: true,
