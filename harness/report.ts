@@ -26,6 +26,7 @@ function bytes(n: number): string {
   if (n < 1e6) return `${(n / 1000).toFixed(n < 1e5 ? 1 : 0)} kB`;
   return `${(n / 1e6).toFixed(2)} MB`;
 }
+const percent = (n: number) => `${(n * 100).toFixed(1)}%`;
 const millis = (n: number) => (n < 10 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : n.toFixed(0));
 
 function table(header: string[], rows: string[][]): string {
@@ -38,12 +39,12 @@ const label = (id: string) => targets.find((target) => target.id === id)?.label 
 /** 行が対象、列が課題の表。値が小さいほどよい。行は幾何平均の順、列ごとの最小は太字 */
 function matrix(cells: Map<string, Map<string, number>>, format: (n: number) => string, mark?: (target: string, task: string) => string): string {
   const columns = tasks.filter((task) => [...cells.values()].some((row) => row.has(task.id)));
-  const best = new Map(columns.map(({ id }) => [id, Math.min(...[...cells.values()].map((row) => row.get(id) ?? Infinity))]));
+  const lowest = new Map(columns.map(({ id }) => [id, Math.min(...[...cells.values()].map((row) => row.get(id) ?? Infinity))]));
   const rows = [...cells].map(([target, row]) => ({
     target,
     row,
     // 欠けた課題がある対象の平均は、比べられないので出さない
-    score: columns.every(({ id }) => row.has(id)) ? geomean(columns.map(({ id }) => row.get(id)! / best.get(id)!)) : Infinity,
+    score: columns.every(({ id }) => row.has(id)) ? geomean(columns.map(({ id }) => row.get(id)! / lowest.get(id)!)) : Infinity,
   }));
   rows.sort((a, b) => a.score - b.score);
   return table(
@@ -55,7 +56,7 @@ function matrix(cells: Map<string, Map<string, number>>, format: (n: number) => 
         const value = row.get(id);
         if (value === undefined) return "失敗";
         const text = format(value) + (mark?.(target, id) ?? "");
-        return value === best.get(id) ? `**${text}**` : text;
+        return value === lowest.get(id) ? `**${text}**` : text;
       }),
     ]),
   );
@@ -76,10 +77,13 @@ export function report({ environment, settings, artifacts, measurements }: Resul
     }
     return cells;
   };
-  const time = (rounds: Sample[]) => median(rounds.map((r) => r.median));
-  const spread = (rounds: Sample[]) => {
-    const values = rounds.map((r) => r.median);
-    return (Math.max(...values) - Math.min(...values)) / median(values);
+  // 仮想マシンの割り込みやクロックの変化は時間を延ばす方向にしか働かないので、最良の周回を代表値にする
+  const best = (pick: (s: Sample) => number) => (rounds: Sample[]) => Math.min(...rounds.map(pick));
+  const time = best((s) => s.median);
+  /** 最良値がどれだけ再現したか。2 番目によい周回との開き */
+  const gap = (rounds: Sample[]) => {
+    const [first, second] = rounds.map((r) => r.median).toSorted((a, b) => a - b);
+    return second === undefined ? 0 : second / first! - 1;
   };
 
   out.push("# 計測結果", "", "`node harness/cli.ts report` が生成する。手で編集しない。方法と読み方は [README](README.md) にある。", "");
@@ -91,15 +95,28 @@ export function report({ environment, settings, artifacts, measurements }: Resul
     "",
   );
 
-  out.push("## 速度", "", "speed プロファイル、暖機後の 1 回あたりの時間 (ms)。幾何平均は、課題ごとの最速を 1 とした比の平均。", "");
+  out.push("## 速度", "", "speed プロファイル、暖機後の 1 回あたりの時間 (ms)。各周回の中央値のうち、最良のもの。幾何平均は、課題ごとの最速を 1 とした比の平均。", "");
   for (const engine of engines) {
-    const spreads = collect(engine, "speed", spread);
-    const all = [...spreads.values()].flatMap((row) => [...row.values()]);
+    const gaps = collect(engine, "speed", gap);
+    const all = [...gaps.values()].flatMap((row) => [...row.values()]);
     if (!all.length) continue;
     out.push(
       `### ${engineNames[engine]}`, "",
-      matrix(collect(engine, "speed", time), millis, (target, task) => ((spreads.get(target)?.get(task) ?? 0) > 0.15 ? "\\*" : "")), "",
-      `周回ごとの中央値の開き (最大 − 最小): 中央値 ${(median(all) * 100).toFixed(1)}%、最大 ${(Math.max(...all) * 100).toFixed(0)}%。\\* は 15% を超えたもの。`, "",
+      matrix(collect(engine, "speed", time), millis, (target, task) => ((gaps.get(target)?.get(task) ?? 0) > 0.05 ? "\\*" : "")), "",
+      `最良の周回と 2 番目の周回の開き: 中央値 ${percent(median(all))}、最大 ${percent(Math.max(...all))}。\\* は 5% を超えたもの。`, "",
+    );
+    const [once, again] = [collect(engine, "speed", time).get("js"), collect(engine, "size", time).get("js")];
+    const errors = [...(once ?? [])].flatMap(([task, value]) => (again?.has(task) ? [Math.abs(again.get(task)! / value - 1)] : []));
+    if (errors.length) {
+      out.push(`誤差の目安: JavaScript は speed と size で同じ成果物を 2 回測っている。その差は中央値 ${percent(median(errors))}、最大 ${percent(Math.max(...errors))}。`, "");
+    }
+  }
+
+  const failures = measurements.filter((m) => m.error);
+  if (failures.length) {
+    out.push(
+      "### 計測できなかったもの", "",
+      table(["対象", "課題", "プロファイル", "エンジン", "理由"], failures.map((m) => [label(m.target), m.task, m.profile, engineNames[m.engine], m.error!])), "",
     );
   }
 
@@ -140,7 +157,7 @@ export function report({ environment, settings, artifacts, measurements }: Resul
     return shared.length ? `${geomean(shared.map((task) => small!.get(task)! / fast!.get(task)!)).toFixed(2)}×` : "—";
   };
   if (measurements.some((m) => m.profile === "size")) {
-    out.push("### size プロファイルの速度", "", "speed プロファイルを 1 とした時間の比 (幾何平均)。Go・MoonBit・Scala・JavaScript は wasm-opt だけが違う。", "");
+    out.push("### size プロファイルの速度", "", "speed プロファイルを 1 とした時間の比 (幾何平均)。計測できなかった課題は除く。Go・MoonBit・Scala・JavaScript は wasm-opt だけが違う。", "");
     out.push(table(["", ...engines.map((e) => engineNames[e])], present.map(({ id, label }) => [label, ...engines.map((e) => slower(id, e))])), "");
   }
 
@@ -151,8 +168,8 @@ export function report({ environment, settings, artifacts, measurements }: Resul
       present.map(({ id, label }) => [
         label,
         ...engines.flatMap((engine) => {
-          const startup = [...(collect(engine, "speed", (r) => median(r.map((s) => s.startup))).get(id)?.values() ?? [])];
-          const first = [...(collect(engine, "speed", (r) => median(r.map((s) => s.first)) / time(r)).get(id)?.values() ?? [])];
+          const startup = [...(collect(engine, "speed", best((s) => s.startup)).get(id)?.values() ?? [])];
+          const first = [...(collect(engine, "speed", (r) => best((s) => s.first)(r) / time(r)).get(id)?.values() ?? [])];
           return [startup.length ? millis(median(startup)) : "—", first.length ? `${median(first).toFixed(1)}×` : "—"];
         }),
       ]),

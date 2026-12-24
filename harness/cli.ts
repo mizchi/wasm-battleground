@@ -24,8 +24,8 @@ const usage = `使い方: node harness/cli.ts <命令> [選択肢]
   --task a,b         課題を絞る
   --profile a,b      speed, size (既定は両方)
   --engine a,b       node, bun (既定は使えるもの全部)
-  --rounds N         周回数 (既定 3)
-  --ms N             暖機と計測それぞれの最短時間 (既定 250)
+  --rounds N         周回数 (既定 7)
+  --ms N             暖機と計測それぞれの最短時間 (既定 200)
   --no-wasm-opt      wasm-opt をかけない
 絞り込んだ計測は RESULTS.md を書き換えず、標準出力に出す。`;
 
@@ -37,8 +37,8 @@ const { values: options, positionals } = parseArgs({
     task: { type: "string" },
     profile: { type: "string" },
     engine: { type: "string" },
-    rounds: { type: "string", default: "3" },
-    ms: { type: "string", default: "250" },
+    rounds: { type: "string", default: "7" },
+    ms: { type: "string", default: "200" },
     "wasm-opt": { type: "boolean", default: true },
     help: { type: "boolean", short: "h", default: false },
   },

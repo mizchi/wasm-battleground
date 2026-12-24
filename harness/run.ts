@@ -57,19 +57,20 @@ export function machine(): Pick<Environment, "cpu" | "cores" | "memoryGiB" | "os
   };
 }
 
-async function runner(engine: Engine, options: object): Promise<any> {
+async function runner(engine: Engine, options: object, seconds: number): Promise<any> {
   try {
-    const { stdout } = await exec(engineFile(engine), [join(root, "harness/runner.mjs"), JSON.stringify(options)], { timeout: 120_000 });
+    const { stdout } = await exec(engineFile(engine), [join(root, "harness/runner.mjs"), JSON.stringify(options)], { timeout: seconds * 1000 });
     return JSON.parse(stdout.trim().split("\n").at(-1)!);
   } catch (error) {
-    const { stderr, message } = error as { stderr?: string; message: string };
+    const { stderr, message, killed } = error as { stderr?: string; message: string; killed?: boolean };
+    if (killed) throw new Error(`${seconds} 秒で終わらない`);
     const lines = (stderr || message).split("\n").map((line) => line.trim());
     throw new Error(lines.find((line) => /error/i.test(line)) ?? lines[0]);
   }
 }
 
 export async function verify(engine: Engine, artifact: Artifact, task: Task, expected: Map<number, number>): Promise<void> {
-  await runner(engine, { entry: artifact.entry, calls: task.checks.map((n) => [n, expected.get(n)]), sampleMs: 0 });
+  await runner(engine, { entry: artifact.entry, calls: task.checks.map((n) => [n, expected.get(n)]), sampleMs: 0 }, 120);
 }
 
 function median(values: number[]): number {
@@ -114,11 +115,11 @@ export async function measureAll(jobs: Job[], rounds: number, ms: number): Promi
       try {
         const { startup, first, samples, memory } = await runner(job.engine, {
           entry: job.artifact.entry, calls: [[job.task.n, job.expected]], warmupMs: ms, sampleMs: ms,
-        });
+        }, 30);
         result.rounds.push({ startup, first, median: median(samples), memory });
       } catch (error) {
         result.error = (error as Error).message;
-        console.error(`失敗  ${job.engine} ${job.artifact.target}/${job.task.id}: ${result.error}`);
+        console.error(`失敗  ${job.engine} ${job.artifact.target}/${job.task.id} (${job.artifact.profile}): ${result.error}`);
       }
       if (++done % 100 === 0) console.error(`  周回 ${round + 1}/${rounds}: ${done}/${jobs.length}`);
     }
